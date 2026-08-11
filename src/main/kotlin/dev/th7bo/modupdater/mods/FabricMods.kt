@@ -1,6 +1,7 @@
 package dev.th7bo.modupdater.mods
 
 import net.fabricmc.loader.api.FabricLoader
+import net.fabricmc.loader.api.metadata.ModOrigin
 import java.nio.file.Path
 import kotlin.io.path.isRegularFile
 
@@ -12,26 +13,32 @@ import kotlin.io.path.isRegularFile
  */
 object FabricMods {
 
-    /** Mods that came from a real JAR on disk and could be hashed. */
+    /** Mods that came from a real JAR in `mods/` and could be hashed. */
     fun installed(): List<InstalledMod> =
         FabricLoader.getInstance().allMods.mapNotNull { container ->
-            val metadata = container.metadata
+            try {
+                // `paths` throws for anything that is not PATH — a NESTED origin is a
+                // jar-in-jar library (this instance loads 355 mods, most of them
+                // nested) and UNKNOWN covers the built-in containers. Neither can be
+                // replaced on its own: a nested library ships inside its parent's JAR.
+                if (container.origin.kind != ModOrigin.Kind.PATH) return@mapNotNull null
 
-            // Built-in containers (minecraft, java, fabricloader) and, in a dev
-            // environment, mods loaded from directories rather than JARs. Neither is
-            // something the platform can offer a replacement for.
-            val jar = container.origin.paths
-                .firstOrNull { it.isRegularFile() && it.fileName.toString().endsWith(".jar") }
-                ?: return@mapNotNull null
+                val jar = container.origin.paths
+                    .firstOrNull { it.isRegularFile() && it.fileName.toString().endsWith(".jar") }
+                    ?: return@mapNotNull null
 
-            val sha = ModHashes.sha256(jar) ?: return@mapNotNull null
+                val sha = ModHashes.sha256(jar) ?: return@mapNotNull null
 
-            InstalledMod(
-                modId = metadata.id,
-                version = metadata.version.friendlyString,
-                jar = jar,
-                sha256 = sha,
-            )
+                InstalledMod(
+                    modId = container.metadata.id,
+                    version = container.metadata.version.friendlyString,
+                    jar = jar,
+                    sha256 = sha,
+                )
+            } catch (e: Exception) {
+                // One awkward container must not cost the whole check.
+                null
+            }
         }
 
     /** The running Minecraft version, used to ask the server for matching builds. */

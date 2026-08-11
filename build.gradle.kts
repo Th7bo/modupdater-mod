@@ -107,9 +107,9 @@ tasks.processResources {
     }
 }
 
-tasks.jar {
-    // Each stonecutter node writes its own jar, so they cannot overwrite each other
-    // in a shared output directory.
-    archiveClassifier = mcVersion
-    destinationDirectory = rootProject.layout.buildDirectory.dir("libs")
-}
+// Each stonecutter node keeps its own build directory, so the jars land in
+// versions/<mc>/build/libs and are already named by the version they target.
+//
+// Do not redirect these into a shared directory: stonecutter switches the source
+// tree between nodes, and pointing both jar tasks at one output produced a 1 KB
+// jar containing metadata and no classes for whichever node was not active.
