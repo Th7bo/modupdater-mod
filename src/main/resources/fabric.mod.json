@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "modupdater",
+  "version": "${version}",
+  "name": "ModUpdater",
+  "description": "Tells you when the mods built by your ModUpdater server have newer builds, and hands the update to the pre-launch updater to install.",
+  "authors": ["Th7bo"],
+  "contact": {
+    "homepage": "https://github.com/Th7bo/modupdater-mod",
+    "sources": "https://github.com/Th7bo/modupdater-mod"
+  },
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.th7bo.modupdater.ModUpdaterClient"]
+  },
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "minecraft": "${minecraft_range}",
+    "fabric-language-kotlin": ">=${flk_version}"
+  }
+}
