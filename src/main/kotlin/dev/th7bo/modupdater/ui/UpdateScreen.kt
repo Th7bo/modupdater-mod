@@ -78,7 +78,10 @@ class UpdateScreen : Screen(TITLE) {
         // Seeded small and grown to fit in repositionElements, the way vanilla's
         // ExperimentsScreen does it.
         val scroll = ScrollableLayout(minecraft, rows, SEED_HEIGHT)
-        scroll.setMinWidth(contentWidth())
+        // A floor, not a width. ScrollableLayout sizes itself from its content plus
+        // the scrollbar reserve, so anything larger here only parks the scrollbar
+        // out to the right of the text it scrolls.
+        scroll.setMinWidth(MIN_CONTENT_WIDTH)
         scrollArea = scroll
         layout.addToContents(LinearLayout.vertical().apply { addChild(scroll) })
 
@@ -254,8 +257,6 @@ class UpdateScreen : Screen(TITLE) {
         }
     }
 
-    private fun contentWidth(): Int = (width - 60).coerceIn(220, 460)
-
     /**
      * Two passes, as vanilla does it: arrange with a small scroll area to find out
      * where the rest of the screen lands, then give the scroll area everything left
@@ -284,6 +285,7 @@ class UpdateScreen : Screen(TITLE) {
         private const val BUTTON_WIDTH = 150
         private const val BUTTON_HEIGHT = 20
         private const val TAB_WIDTH = 100
+        private const val MIN_CONTENT_WIDTH = 220
 
         /** Commit lines per mod. The list scrolls, but a long history still buries the next mod. */
         private const val COMMIT_BUDGET = 5
