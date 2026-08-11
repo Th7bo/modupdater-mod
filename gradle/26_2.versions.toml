@@ -1,6 +1,8 @@
+# A tilde range covers the whole Minecraft line, so one build serves 26.1.x
+# rather than only the exact patch it was compiled against.
 [versions]
 minecraft = "26.2"
-minecraft-range = ">=26.2 <26.3"
+minecraft-range = "~26.2"
 fabric-api = "0.156.0+26.2"
 
 [libraries]
