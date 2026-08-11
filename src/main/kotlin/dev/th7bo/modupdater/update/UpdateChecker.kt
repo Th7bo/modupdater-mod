@@ -3,6 +3,7 @@ package dev.th7bo.modupdater.update
 import dev.th7bo.modupdater.ModUpdaterClient
 import dev.th7bo.modupdater.config.UpdaterConfig
 import dev.th7bo.modupdater.manifest.FetchResult
+import dev.th7bo.modupdater.manifest.Changelog
 import dev.th7bo.modupdater.manifest.ManifestClient
 import dev.th7bo.modupdater.mods.FabricMods
 import dev.th7bo.modupdater.mods.InstalledMod
@@ -27,6 +28,7 @@ object UpdateChecker {
     private val available = AtomicReference<List<AvailableUpdate>>(emptyList())
     private val installedCache = AtomicReference<List<InstalledMod>?>(null)
     private val announced = AtomicReference<String?>(null)
+    private val changelogs = AtomicReference<Map<String, Changelog>>(emptyMap())
 
     private val scheduler = Executors.newSingleThreadScheduledExecutor { runnable ->
         Thread(runnable, "modupdater-check").apply { isDaemon = true }
@@ -36,6 +38,9 @@ object UpdateChecker {
 
     /** The most recent result. Safe to read from the render thread. */
     fun available(): List<AvailableUpdate> = available.get()
+
+    /** What changed since the installed build, if the server could tell us. */
+    fun changelogFor(modId: String): Changelog? = changelogs.get()[modId]
 
     fun start() {
         val config = UpdaterConfig.load(FabricMods.gameDir)
@@ -72,6 +77,15 @@ object UpdateChecker {
                     ModUpdaterClient.logger.info("everything is up to date")
                     return
                 }
+
+                // Fetched here rather than when the screen opens: this is already a
+                // background thread, and the screen must not block on the network.
+                changelogs.set(
+                    updates.mapNotNull { update ->
+                        client.changelog(config, update.installed.modId, update.installed.sha256)
+                            ?.let { update.installed.modId to it }
+                    }.toMap()
+                )
 
                 ModUpdaterClient.logger.info("${updates.size} update(s) available")
                 updates.forEach {

@@ -72,6 +72,40 @@ class ManifestClient(
         }
     }
 
+    /**
+     * The commits between an installed JAR and the newest build.
+     *
+     * @return null when it cannot be fetched. This is extra detail on a screen
+     *     that is useful without it, so a failure here is never worth surfacing.
+     */
+    fun changelog(config: UpdaterConfig, modId: String, fromSha: String): Changelog? {
+        val uri = try {
+            val mod = URLEncoder.encode(modId, StandardCharsets.UTF_8)
+            val sha = URLEncoder.encode(fromSha, StandardCharsets.UTF_8)
+            URI.create("${config.baseUrl}/api/changelog?modId=$mod&fromSha=$sha")
+        } catch (e: IllegalArgumentException) {
+            return null
+        }
+
+        val request = HttpRequest.newBuilder(uri)
+            .header("Authorization", "Bearer ${config.token}")
+            .header("Accept", "application/json")
+            .timeout(Duration.ofSeconds(20))
+            .GET()
+            .build()
+
+        return try {
+            val response = http.send(request, HttpResponse.BodyHandlers.ofString())
+            if (response.statusCode() != 200) return null
+            json.decodeFromString<Changelog>(response.body())
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            null
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     private fun parse(body: String): FetchResult =
         try {
             FetchResult.Ok(json.decodeFromString<Manifest>(body))

@@ -40,11 +40,16 @@ class UpdateScreen : Screen(TITLE) {
         if (updates.isEmpty()) {
             rows.addChild(StringWidget(Component.literal("Everything is up to date."), font))
         } else {
-            updates.take(MAX_ROWS).forEach { update ->
+            val shown = updates.take(MAX_ROWS)
+            // Split the available lines between the mods on screen, so one mod with
+            // a long history cannot push the others off it.
+            val budget = (COMMIT_LINES / shown.size).coerceIn(1, 8)
+
+            shown.forEach { update ->
                 rows.addChild(checkboxFor(update))
-                update.version.commitSummary
-                    ?.takeIf { it.isNotBlank() }
-                    ?.let { rows.addChild(StringWidget(Component.literal("    $it"), font)) }
+                commitLines(update, budget).forEach { line ->
+                    rows.addChild(StringWidget(Component.literal("    $line"), font))
+                }
             }
 
             if (updates.size > MAX_ROWS) {
@@ -91,6 +96,36 @@ class UpdateScreen : Screen(TITLE) {
             }
             .build()
 
+    /**
+     * The commits between the installed build and the one on offer.
+     *
+     * Falls back to the manifest's single commit summary when the server has no
+     * changelog for this JAR — which is what happens for a mod installed from
+     * somewhere other than the platform.
+     */
+    private fun commitLines(update: AvailableUpdate, budget: Int): List<String> {
+        val changelog = UpdateChecker.changelogFor(update.installed.modId)
+            ?: return listOfNotNull(update.version.commitSummary?.takeIf { it.isNotBlank() })
+
+        val commits = changelog.commits()
+        if (commits.isEmpty()) {
+            return listOfNotNull(update.version.commitSummary?.takeIf { it.isNotBlank() })
+        }
+
+        val lines = commits.take(budget).map { it.line() }.toMutableList()
+
+        if (commits.size > budget) {
+            lines += "... and ${commits.size - budget} more commit(s)"
+        }
+        if (!changelog.baseKnown) {
+            // Saying nothing here would present the newest build's commits as the
+            // full story, which is exactly the confusion this screen is fixing.
+            lines += "(this JAR was not built here, so earlier changes are unknown)"
+        }
+
+        return lines
+    }
+
     private fun rowLabel(update: AvailableUpdate): String =
         "${update.label}   ${update.installedLabel} -> ${update.availableLabel}   ${humanSize(update.version.size)}"
 
@@ -134,6 +169,9 @@ class UpdateScreen : Screen(TITLE) {
          * case, so the list is capped and the pre-launch dialog shows the rest.
          */
         private const val MAX_ROWS = 8
+
+        /** Total commit lines the screen will show, shared between the mods on it. */
+        private const val COMMIT_LINES = 10
         private const val BUTTON_WIDTH = 150
         private const val BUTTON_HEIGHT = 20
 
