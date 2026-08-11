@@ -4,6 +4,7 @@ import dev.th7bo.modupdater.ModUpdaterClient
 import dev.th7bo.modupdater.config.UpdaterConfig
 import dev.th7bo.modupdater.manifest.FetchResult
 import dev.th7bo.modupdater.manifest.Changelog
+import dev.th7bo.modupdater.manifest.Manifest
 import dev.th7bo.modupdater.manifest.ManifestClient
 import dev.th7bo.modupdater.mods.FabricMods
 import dev.th7bo.modupdater.mods.InstalledMod
@@ -26,6 +27,7 @@ object UpdateChecker {
     private const val REPEAT_MINUTES = 15L
 
     private val available = AtomicReference<List<AvailableUpdate>>(emptyList())
+    private val lastManifest = AtomicReference<Manifest?>(null)
     private val installedCache = AtomicReference<List<InstalledMod>?>(null)
     private val announced = AtomicReference<String?>(null)
     private val changelogs = AtomicReference<Map<String, Changelog>>(emptyMap())
@@ -38,6 +40,14 @@ object UpdateChecker {
 
     /** The most recent result. Safe to read from the render thread. */
     fun available(): List<AvailableUpdate> = available.get()
+
+    /**
+     * The last manifest fetched, or null if no check has succeeded yet.
+     *
+     * The difference matters: without one, a mod missing from the manifest cannot be
+     * told apart from a mod nobody has asked the server about.
+     */
+    fun manifest(): Manifest? = lastManifest.get()
 
     /** What changed since the installed build, if the server could tell us. */
     fun changelogFor(modId: String): Changelog? = changelogs.get()[modId]
@@ -72,6 +82,7 @@ object UpdateChecker {
                 val installed = installedCache.updateAndGet { it ?: FabricMods.installed() }!!
                 val updates = UpdateDiff.plan(installed, result.manifest)
                 available.set(updates)
+                lastManifest.set(result.manifest)
 
                 if (updates.isEmpty()) {
                     ModUpdaterClient.logger.info("everything is up to date")

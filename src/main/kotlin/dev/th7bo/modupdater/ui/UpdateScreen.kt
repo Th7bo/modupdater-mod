@@ -2,11 +2,16 @@ package dev.th7bo.modupdater.ui
 
 import dev.th7bo.modupdater.ModUpdaterClient
 import dev.th7bo.modupdater.mods.FabricMods
+import dev.th7bo.modupdater.mods.ModEntry
+import dev.th7bo.modupdater.mods.ModInventory
+import dev.th7bo.modupdater.mods.ModStatus
 import dev.th7bo.modupdater.update.AvailableUpdate
 import dev.th7bo.modupdater.update.UpdateChecker
 import dev.th7bo.modupdater.update.UpdateRequest
+import net.minecraft.ChatFormatting
 import net.minecraft.client.gui.components.Button
 import net.minecraft.client.gui.components.Checkbox
+import net.minecraft.client.gui.components.ScrollableLayout
 import net.minecraft.client.gui.components.StringWidget
 import net.minecraft.client.gui.layouts.HeaderAndFooterLayout
 import net.minecraft.client.gui.layouts.LinearLayout
@@ -14,58 +19,141 @@ import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
 
 /**
- * Lists the updates the platform is offering and hands the chosen ones to
- * `modupdater-cli` by writing a request file.
+ * Two views of the same instance: the updates the platform is offering, and every
+ * mod JAR that is loaded with where it came from.
  *
  * Built from stock Minecraft widgets on purpose: no dependency for anyone to
  * install, it inherits the game's look at every GUI scale, and it works on both
  * Minecraft targets. The two libraries considered — Modern UI and LDLib — have
  * no Fabric build covering both 26.1.2 and 26.2, and both would have been a
  * second mod every user had to install.
+ *
+ * The tabs are plain buttons rather than vanilla's [net.minecraft.client.gui.components.tabs.TabNavigationBar],
+ * whose builder, `Tab` interface and layout handling all changed between 26.1.2
+ * and 26.2 — several conditionals to buy a highlight on a two-tab screen.
  */
 class UpdateScreen : Screen(TITLE) {
 
-    private val layout = HeaderAndFooterLayout(this)
+    enum class Tab(val label: String) {
+        UPDATES("Updates"),
+        INSTALLED("Your mods"),
+    }
+
     private val updates: List<AvailableUpdate> = UpdateChecker.available()
+
+    /**
+     * Nothing to install means the update tab has nothing to say, so the key opens
+     * on the list that does.
+     */
+    private var tab: Tab = if (updates.isEmpty()) Tab.INSTALLED else Tab.UPDATES
 
     /** Everything is chosen by default; opting out is the exception. */
     private val chosen: MutableSet<String> =
         updates.mapTo(LinkedHashSet()) { it.installed.modId }
 
+    /**
+     * Read once and kept, so switching tabs does not re-walk the loader. Cheap
+     * either way — [FabricMods.listed] reads metadata and never opens a JAR.
+     */
+    private val inventory: List<ModEntry> by lazy {
+        ModInventory.of(FabricMods.listed(), UpdateChecker.manifest(), updates)
+    }
+
+    // Rebuilt on every init, because switching tabs re-runs it and a layout cannot
+    // be filled twice.
+    private var layout = HeaderAndFooterLayout(this)
+    private var scrollArea: ScrollableLayout? = null
+
     override fun init() {
-        layout.addToHeader(StringWidget(title, font))
+        layout = HeaderAndFooterLayout(this, HEADER_HEIGHT, footerHeight())
 
-        val rows = LinearLayout.vertical().spacing(6)
+        layout.addToHeader(header())
 
-        if (updates.isEmpty()) {
-            rows.addChild(StringWidget(Component.literal("Everything is up to date."), font))
-        } else {
-            val shown = updates.take(MAX_ROWS)
-            // Split the available lines between the mods on screen, so one mod with
-            // a long history cannot push the others off it.
-            val budget = (COMMIT_LINES / shown.size).coerceIn(1, 8)
-
-            shown.forEach { update ->
-                rows.addChild(checkboxFor(update))
-                commitLines(update, budget).forEach { line ->
-                    rows.addChild(StringWidget(Component.literal("    $line"), font))
-                }
-            }
-
-            if (updates.size > MAX_ROWS) {
-                rows.addChild(
-                    StringWidget(
-                        Component.literal("and ${updates.size - MAX_ROWS} more, shown in full before the next launch"),
-                        font,
-                    )
-                )
-            }
+        val rows = LinearLayout.vertical().spacing(ROW_SPACING)
+        when (tab) {
+            Tab.UPDATES -> updateRows(rows)
+            Tab.INSTALLED -> installedRows(rows)
         }
 
-        layout.addToContents(rows)
+        // Seeded small and grown to fit in repositionElements, the way vanilla's
+        // ExperimentsScreen does it.
+        val scroll = ScrollableLayout(minecraft, rows, SEED_HEIGHT)
+        scroll.setMinWidth(contentWidth())
+        scrollArea = scroll
+        layout.addToContents(LinearLayout.vertical().apply { addChild(scroll) })
+
+        layout.addToFooter(footer())
+
+        layout.visitWidgets { addRenderableWidget(it) }
+        repositionElements()
+    }
+
+    private fun header(): LinearLayout {
+        val header = LinearLayout.vertical().spacing(4)
+        header.addChild(StringWidget(title, font))
+
+        val tabs = LinearLayout.horizontal().spacing(4)
+        Tab.entries.forEach { target ->
+            tabs.addChild(
+                Button.builder(Component.literal(target.label)) { switchTo(target) }
+                    .size(TAB_WIDTH, BUTTON_HEIGHT)
+                    .build()
+                    // The tab you are on is the one you cannot go to.
+                    .apply { active = target != tab }
+            )
+        }
+        header.addChild(tabs)
+
+        return header
+    }
+
+    private fun updateRows(rows: LinearLayout) {
+        if (updates.isEmpty()) {
+            rows.addChild(StringWidget(Component.literal("Everything is up to date."), font))
+            return
+        }
+
+        updates.forEach { update ->
+            rows.addChild(checkboxFor(update)) { it.alignHorizontallyLeft() }
+            commitLines(update).forEach { line ->
+                rows.addChild(
+                    StringWidget(Component.literal("    $line").withStyle(ChatFormatting.GRAY), font)
+                ) { it.alignHorizontallyLeft() }
+            }
+        }
+    }
+
+    private fun installedRows(rows: LinearLayout) {
+        if (inventory.isEmpty()) {
+            rows.addChild(StringWidget(Component.literal("No mod JARs found in this instance."), font))
+            return
+        }
+
+        inventory.forEach { entry ->
+            rows.addChild(StringWidget(rowText(entry), font)) { it.alignHorizontallyLeft() }
+        }
+    }
+
+    /** `SkyHanni  1.17.1 -> 1.17.2  update available`, the status carrying the colour. */
+    private fun rowText(entry: ModEntry): Component =
+        Component.literal(entry.name)
+            .append(Component.literal("  ${entry.versionLabel}").withStyle(ChatFormatting.GRAY))
+            .append(Component.literal("  ${entry.statusLabel}").withStyle(colourOf(entry.status)))
+
+    private fun footer(): LinearLayout {
+        val footer = LinearLayout.vertical().spacing(4)
+
+        if (tab == Tab.INSTALLED) {
+            footer.addChild(
+                StringWidget(
+                    Component.literal(ModInventory.summary(inventory)).withStyle(ChatFormatting.GRAY),
+                    font,
+                )
+            )
+        }
 
         val buttons = LinearLayout.horizontal().spacing(8)
-        if (updates.isNotEmpty()) {
+        if (tab == Tab.UPDATES && updates.isNotEmpty()) {
             buttons.addChild(
                 Button.builder(Component.literal("Update on exit")) { request(restart = false) }
                     .size(BUTTON_WIDTH, BUTTON_HEIGHT)
@@ -82,15 +170,25 @@ class UpdateScreen : Screen(TITLE) {
                 .size(80, BUTTON_HEIGHT)
                 .build()
         )
-        layout.addToFooter(buttons)
+        footer.addChild(buttons)
 
-        layout.visitWidgets { addRenderableWidget(it) }
-        repositionElements()
+        return footer
+    }
+
+    /** Room for the summary line above the buttons on the inventory tab. */
+    private fun footerHeight(): Int =
+        if (tab == Tab.INSTALLED) HeaderAndFooterLayout.DEFAULT_HEADER_AND_FOOTER_HEIGHT + 14
+        else HeaderAndFooterLayout.DEFAULT_HEADER_AND_FOOTER_HEIGHT
+
+    private fun switchTo(target: Tab) {
+        if (target == tab) return
+        tab = target
+        rebuildWidgets()
     }
 
     private fun checkboxFor(update: AvailableUpdate): Checkbox =
         Checkbox.builder(Component.literal(rowLabel(update)), font)
-            .selected(true)
+            .selected(update.installed.modId in chosen)
             .onValueChange { _, selected ->
                 if (selected) chosen.add(update.installed.modId) else chosen.remove(update.installed.modId)
             }
@@ -103,7 +201,7 @@ class UpdateScreen : Screen(TITLE) {
      * changelog for this JAR — which is what happens for a mod installed from
      * somewhere other than the platform.
      */
-    private fun commitLines(update: AvailableUpdate, budget: Int): List<String> {
+    private fun commitLines(update: AvailableUpdate): List<String> {
         val changelog = UpdateChecker.changelogFor(update.installed.modId)
             ?: return listOfNotNull(update.version.commitSummary?.takeIf { it.isNotBlank() })
 
@@ -112,10 +210,10 @@ class UpdateScreen : Screen(TITLE) {
             return listOfNotNull(update.version.commitSummary?.takeIf { it.isNotBlank() })
         }
 
-        val lines = commits.take(budget).map { it.line() }.toMutableList()
+        val lines = commits.take(COMMIT_BUDGET).map { it.line() }.toMutableList()
 
-        if (commits.size > budget) {
-            lines += "... and ${commits.size - budget} more commit(s)"
+        if (commits.size > COMMIT_BUDGET) {
+            lines += "... and ${commits.size - COMMIT_BUDGET} more commit(s)"
         }
         if (!changelog.baseKnown) {
             // Saying nothing here would present the newest build's commits as the
@@ -156,24 +254,46 @@ class UpdateScreen : Screen(TITLE) {
         }
     }
 
+    private fun contentWidth(): Int = (width - 60).coerceIn(220, 460)
+
+    /**
+     * Two passes, as vanilla does it: arrange with a small scroll area to find out
+     * where the rest of the screen lands, then give the scroll area everything left
+     * between it and the footer.
+     */
     override fun repositionElements() {
+        val scroll = scrollArea
+        if (scroll == null) {
+            layout.arrangeElements()
+            return
+        }
+
+        scroll.setMaxHeight(SEED_HEIGHT)
         layout.arrangeElements()
+
+        val slack = height - layout.footerHeight - scroll.rectangle.bottom()
+        scroll.setMaxHeight(scroll.height + slack)
     }
 
     companion object {
         private val TITLE: Component = Component.literal("Mod updates")
 
-        /**
-         * Stock layouts do not scroll, and the only widget that does needs custom
-         * render-state extraction. A handful of mods updating at once is the normal
-         * case, so the list is capped and the pre-launch dialog shows the rest.
-         */
-        private const val MAX_ROWS = 8
-
-        /** Total commit lines the screen will show, shared between the mods on it. */
-        private const val COMMIT_LINES = 10
+        private const val HEADER_HEIGHT = 56
+        private const val SEED_HEIGHT = 130
+        private const val ROW_SPACING = 6
         private const val BUTTON_WIDTH = 150
         private const val BUTTON_HEIGHT = 20
+        private const val TAB_WIDTH = 100
+
+        /** Commit lines per mod. The list scrolls, but a long history still buries the next mod. */
+        private const val COMMIT_BUDGET = 5
+
+        private fun colourOf(status: ModStatus): ChatFormatting = when (status) {
+            ModStatus.UPDATE_AVAILABLE -> ChatFormatting.YELLOW
+            ModStatus.UP_TO_DATE -> ChatFormatting.GREEN
+            ModStatus.NOT_TRACKED -> ChatFormatting.DARK_GRAY
+            ModStatus.UNKNOWN -> ChatFormatting.GRAY
+        }
 
         fun humanSize(bytes: Long): String = when {
             bytes < 1024 -> "$bytes B"
