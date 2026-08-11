@@ -7,10 +7,11 @@ fabric-loom = "1.17.17"
 fabric-loader = "0.19.3"
 fabric-language-kotlin = "1.13.13+kotlin.2.4.10"
 
-# fabric-language-kotlin 1.13.13 ships these; keep them in lockstep with it so the
-# versions compiled against match what is bundled at runtime.
-kotlinx-serialization = "1.9.0"
-kotlinx-coroutines = "1.10.2"
+# The versions fabric-language-kotlin 1.13.13 actually provides at runtime, read
+# off a running instance's mod list rather than from its release notes. Compiling
+# against anything else means compiling against a library that will not be there.
+kotlinx-serialization = "1.11.0"
+kotlinx-coroutines = "1.11.0"
 
 junit = "5.11.4"
 

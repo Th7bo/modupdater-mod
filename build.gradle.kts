@@ -5,6 +5,7 @@ plugins {
     idea
     java
     alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.fabric.loom)
 }
 
@@ -52,6 +53,11 @@ dependencies {
     // older bundled loader than the one this mod declares it needs.
     implementation(libs.fabric.loader)
     runtimeOnly(libs.fabric.language.kotlin)
+
+    // Provided at runtime by fabric-language-kotlin, whose bundled versions the
+    // shared catalog pins to match. Compiled against, never nested into the jar.
+    compileOnly(libs.kotlinx.serialization.json)
+    testImplementation(libs.kotlinx.serialization.json)
 
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)

@@ -1,5 +1,6 @@
 package dev.th7bo.modupdater
 
+import dev.th7bo.modupdater.update.UpdateChecker
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.loader.api.FabricLoader
 import org.slf4j.LoggerFactory
@@ -25,5 +26,7 @@ object ModUpdaterClient : ClientModInitializer {
             .orElse("unknown")
 
         logger.info("ModUpdater $version loaded")
+
+        UpdateChecker.start()
     }
 }

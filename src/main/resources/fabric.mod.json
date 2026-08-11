@@ -12,7 +12,12 @@
   "license": "MIT",
   "environment": "client",
   "entrypoints": {
-    "client": ["dev.th7bo.modupdater.ModUpdaterClient"]
+    "client": [
+      {
+        "value": "dev.th7bo.modupdater.ModUpdaterClient",
+        "adapter": "kotlin"
+      }
+    ]
   },
   "depends": {
     "fabricloader": ">=${loader_version}",
