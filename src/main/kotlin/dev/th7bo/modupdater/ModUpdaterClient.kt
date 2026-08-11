@@ -1,5 +1,6 @@
 package dev.th7bo.modupdater
 
+import dev.th7bo.modupdater.ui.UpdateKeybind
 import dev.th7bo.modupdater.update.UpdateChecker
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.loader.api.FabricLoader
@@ -27,6 +28,7 @@ object ModUpdaterClient : ClientModInitializer {
 
         logger.info("ModUpdater $version loaded")
 
+        UpdateKeybind.register()
         UpdateChecker.start()
     }
 }

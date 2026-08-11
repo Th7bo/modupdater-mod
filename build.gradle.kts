@@ -5,7 +5,6 @@ plugins {
     idea
     java
     alias(libs.plugins.kotlin.jvm)
-    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.fabric.loom)
 }
 
@@ -54,14 +53,14 @@ dependencies {
     implementation(libs.fabric.loader)
     runtimeOnly(libs.fabric.language.kotlin)
 
-    // Provided at runtime by fabric-language-kotlin, whose bundled versions the
-    // shared catalog pins to match. Compiled against, never nested into the jar.
-    compileOnly(libs.kotlinx.serialization.json)
-    testImplementation(libs.kotlinx.serialization.json)
+    // The Minecraft-free half, compiled once and nested so users install one file.
+    // `include` nests exactly what it is handed and does not follow a module's own
+    // dependencies, so anything core gains has to be listed here too.
+    implementation(project(":core"))
+    "include"(project(":core"))
 
-    testImplementation(platform(libs.junit.bom))
-    testImplementation(libs.junit.jupiter)
-    testRuntimeOnly(libs.junit.platform.launcher)
+    // Provided at runtime by fabric-language-kotlin.
+    compileOnly(libs.kotlinx.serialization.json)
 }
 
 java {
@@ -81,13 +80,6 @@ tasks.withType<JavaCompile>().configureEach {
 tasks.withType<KotlinCompile>().configureEach {
     compilerOptions {
         jvmTarget = JvmTarget.fromTarget(javaVersion.toString())
-    }
-}
-
-tasks.withType<Test>().configureEach {
-    useJUnitPlatform()
-    testLogging {
-        events("failed")
     }
 }
 

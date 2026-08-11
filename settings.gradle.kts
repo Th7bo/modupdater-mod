@@ -24,6 +24,10 @@ stonecutter {
     }
 }
 
+// Everything that does not touch Minecraft, tested once instead of once per
+// Minecraft target. See core/build.gradle.kts.
+include("core")
+
 dependencyResolutionManagement {
     versionCatalogs {
         // One catalog per Minecraft version, resolved in build.gradle.kts via `versioned(...)`.

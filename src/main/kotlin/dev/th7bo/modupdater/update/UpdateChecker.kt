@@ -6,6 +6,8 @@ import dev.th7bo.modupdater.manifest.FetchResult
 import dev.th7bo.modupdater.manifest.ManifestClient
 import dev.th7bo.modupdater.mods.FabricMods
 import dev.th7bo.modupdater.mods.InstalledMod
+import dev.th7bo.modupdater.ui.UpdateToast
+import net.minecraft.client.Minecraft
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -24,6 +26,7 @@ object UpdateChecker {
 
     private val available = AtomicReference<List<AvailableUpdate>>(emptyList())
     private val installedCache = AtomicReference<List<InstalledMod>?>(null)
+    private val announced = AtomicReference<String?>(null)
 
     private val scheduler = Executors.newSingleThreadScheduledExecutor { runnable ->
         Thread(runnable, "modupdater-check").apply { isDaemon = true }
@@ -67,12 +70,22 @@ object UpdateChecker {
 
                 if (updates.isEmpty()) {
                     ModUpdaterClient.logger.info("everything is up to date")
-                } else {
-                    ModUpdaterClient.logger.info("${updates.size} update(s) available")
-                    updates.forEach {
-                        ModUpdaterClient.logger.info("  ${it.label} ${it.installedLabel} -> ${it.availableLabel}")
-                    }
+                    return
                 }
+
+                ModUpdaterClient.logger.info("${updates.size} update(s) available")
+                updates.forEach {
+                    ModUpdaterClient.logger.info("  ${it.label} ${it.installedLabel} -> ${it.availableLabel}")
+                }
+
+                // Only announce a set we have not announced before, so the repeating
+                // check does not toast the same news every 15 minutes.
+                val fingerprint = updates.joinToString(",") { "${it.installed.modId}:${it.version.sha256}" }
+                if (announced.getAndSet(fingerprint) == fingerprint) return
+
+                val minecraft = Minecraft.getInstance()
+                // Toasts belong to the render thread.
+                minecraft.execute { UpdateToast.show(minecraft, updates.size) }
             }
 
             else -> ModUpdaterClient.logger.warn(result.describe)
